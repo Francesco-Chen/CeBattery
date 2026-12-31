@@ -65,8 +65,18 @@ jobs:
 
       - name: Package release archive & checksum
         run: |
+          chmod +x scripts/create_dmg.sh
+          ./scripts/create_dmg.sh build/CeBattery.app build/CeBattery-macOS-Universal.dmg "CeBattery"
+          MOUNT_POINT="/tmp/cebattery-dmg-verify"
+          mkdir -p "$MOUNT_POINT"
+          hdiutil attach build/CeBattery-macOS-Universal.dmg -nobrowse -readonly -mountpoint "$MOUNT_POINT"
+          trap 'hdiutil detach "$MOUNT_POINT" -quiet || true' EXIT
+          test -x "$MOUNT_POINT/CeBattery.app/Contents/MacOS/CeBattery"
+          test "$(readlink "$MOUNT_POINT/Applications")" = "/Applications"
+          hdiutil detach "$MOUNT_POINT"
+          trap - EXIT
           ditto -c -k --sequesterRsrc --keepParent build/CeBattery.app build/CeBattery-macOS-Universal.zip
-          (cd build && shasum -a 256 CeBattery-macOS-Universal.zip > SHA256SUMS.txt)
+          (cd build && shasum -a 256 CeBattery-macOS-Universal.dmg CeBattery-macOS-Universal.zip > SHA256SUMS.txt)
           cat build/SHA256SUMS.txt
 
       - name: Upload workflow artifacts
@@ -74,6 +84,7 @@ jobs:
         with:
           name: CeBattery-macOS-Universal
           path: |
+            build/CeBattery-macOS-Universal.dmg
             build/CeBattery-macOS-Universal.zip
             build/SHA256SUMS.txt
             docs/screenshot-en.png
@@ -100,22 +111,25 @@ jobs:
         run: |
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" \
+              build/CeBattery-macOS-Universal.dmg \
               build/CeBattery-macOS-Universal.zip \
               build/SHA256SUMS.txt \
               --clobber
           else
             printf '%s\n' \
               '### Download' \
-              '- **Universal 2 (Apple Silicon + Intel, macOS 14.0+)**: `CeBattery-macOS-Universal.zip`' \
-              '- **Checksum**: `SHA256SUMS.txt`' \
+              '- **Installer (recommended, Universal 2, macOS 14.0+)**: `CeBattery-macOS-Universal.dmg` — open and drag `CeBattery.app` into `Applications`' \
+              '- **Portable Archive**: `CeBattery-macOS-Universal.zip`' \
+              '- **Checksums**: `SHA256SUMS.txt`' \
               '' \
               '### Gatekeeper Note' \
-              'If macOS blocks launching an unsigned app after unzipping, run:' \
+              'If macOS blocks launching an unsigned app after installing, allow it in System Settings → Privacy & Security or run:' \
               '```bash' \
               'xattr -cr /Applications/CeBattery.app' \
               '```' \
               > build/release_notes.md
             gh release create "$TAG_NAME" \
+              build/CeBattery-macOS-Universal.dmg \
               build/CeBattery-macOS-Universal.zip \
               build/SHA256SUMS.txt \
               --title "CeBattery (测灵石) $TAG_NAME" \

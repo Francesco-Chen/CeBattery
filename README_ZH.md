@@ -38,10 +38,11 @@
 
 前往 [**Releases**](https://github.com/Francesco-Chen/CeBattery/releases/latest) 下载最新 Universal 2 安装包（支持 Apple Silicon + Intel，macOS 14.0+）：
 
-- `CeBattery-macOS-Universal.zip`
-- `SHA256SUMS.txt`
+- **DMG 安装包（推荐）**：`CeBattery-macOS-Universal.dmg` — 打开后将 `CeBattery.app` 拖入 `Applications` 即可安装
+- **便携压缩包**：`CeBattery-macOS-Universal.zip`
+- **校验文件**：`SHA256SUMS.txt`
 
-> **提示**：如解压运行遇到 macOS 安全隔离（Gatekeeper）拦截，请在终端执行：
+> **提示**：如安装后首次打开遇到 macOS 安全隔离（Gatekeeper）拦截，可在「系统设置 → 隐私与安全性」点击「仍要打开」，或在终端执行：
 > ```bash
 > xattr -cr /Applications/CeBattery.app
 > ```
@@ -70,6 +71,12 @@ cd CeBattery
 chmod +x build.sh
 ./build.sh
 open build/CeBattery.app
+```
+
+如需同时生成压缩 `.dmg` 安装包（`build/CeBattery-macOS-Universal.dmg`）：
+
+```bash
+./build.sh --dmg
 ```
 
 如需指定其他 macOS SDK，可通过环境变量传入：
@@ -120,6 +127,7 @@ CeBattery/
 │   ├── AppIcon.icns            # macOS 应用图标集
 │   └── AppIcon.png             # 高清应用图标
 ├── scripts/
+│   ├── create_dmg.sh           # 原生 hdiutil DMG 打包脚本
 │   └── crop_apple_icon.swift   # Apple HIG 圆角阴影图标裁剪脚本
 ├── glass_config.json           # 磨砂玻璃外观配置
 ├── build.sh                    # Universal 2 构建与打包脚本

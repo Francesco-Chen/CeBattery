@@ -8,6 +8,20 @@ APP="$BUILD_DIR/CeBattery.app"
 BIN="$APP/Contents/MacOS/CeBattery"
 CACHE="$BUILD_DIR/cache"
 
+BUILD_DMG=false
+for arg in "$@"; do
+    case "$arg" in
+        --dmg)
+            BUILD_DMG=true
+            ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            echo "Usage: $0 [--dmg]" >&2
+            exit 1
+            ;;
+    esac
+done
+
 if [[ -n "${MACOSX_SDK:-}" ]]; then
     SDK="$MACOSX_SDK"
 elif [[ "$(xcode-select -p)" == "/Library/Developer/CommandLineTools" && -d "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk" ]]; then
@@ -106,3 +120,7 @@ touch "$APP"
 echo "Done: $APP"
 echo "Supported OS: macOS 14.0+ / macOS 15.0 Sequoia and newer"
 echo "Architectures: Apple Silicon (arm64) + Intel (x86_64) Universal 2"
+
+if [[ "$BUILD_DMG" == true ]]; then
+    "$ROOT_DIR/scripts/create_dmg.sh" "$APP" "$BUILD_DIR/CeBattery-macOS-Universal.dmg" "CeBattery"
+fi

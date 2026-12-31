@@ -1,6 +1,8 @@
 .DS_Store
 build/
 *.app/
+*.dmg
+*.zip
 .build/
 .swiftpm/
 *.swp

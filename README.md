@@ -38,10 +38,11 @@
 
 Download the latest Universal 2 build (`arm64` + `x86_64`, macOS 14.0+) from [**Releases**](https://github.com/Francesco-Chen/CeBattery/releases/latest):
 
-- `CeBattery-macOS-Universal.zip`
-- `SHA256SUMS.txt`
+- **Installer (recommended)**: `CeBattery-macOS-Universal.dmg` — open and drag `CeBattery.app` into `Applications`
+- **Portable Archive**: `CeBattery-macOS-Universal.zip`
+- **Checksums**: `SHA256SUMS.txt`
 
-> **Gatekeeper Tip**: If macOS blocks launching after unzipping, remove the quarantine attribute with:
+> **Gatekeeper Tip**: If macOS blocks launching after installing, allow it in **System Settings → Privacy & Security** or remove the quarantine attribute with:
 > ```bash
 > xattr -cr /Applications/CeBattery.app
 > ```
@@ -70,6 +71,12 @@ cd CeBattery
 chmod +x build.sh
 ./build.sh
 open build/CeBattery.app
+```
+
+To also package a compressed `.dmg` installer (`build/CeBattery-macOS-Universal.dmg`):
+
+```bash
+./build.sh --dmg
 ```
 
 To build against a specific macOS SDK:
@@ -120,6 +127,7 @@ CeBattery/
 │   ├── AppIcon.icns            # macOS icon bundle
 │   └── AppIcon.png             # High-resolution icon
 ├── scripts/
+│   ├── create_dmg.sh           # Native hdiutil DMG packager
 │   └── crop_apple_icon.swift   # Apple HIG squircle icon generator
 ├── glass_config.json           # Frosted-glass opacity config
 ├── build.sh                    # Universal 2 build & bundle script

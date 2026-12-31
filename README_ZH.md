@@ -117,6 +117,14 @@ build/CeBattery.app/Contents/MacOS/CeBattery --screenshot docs/screenshot-zh.png
 swift scripts/crop_apple_icon.swift <input-image-path> <output-png-path>
 ```
 
+## 🔄 自动发版
+
+本项目已接入 [Release Please](https://github.com/googleapis/release-please-action)，实现全自动版本号管理、`CHANGELOG.md` 生成与 GitHub Release 发布：
+
+1. 按 [Conventional Commits](https://www.conventionalcommits.org/) 规范提交到 `main`（例如 `feat: ...`、`fix: ...`、`perf: ...`）。
+2. GitHub Actions 会自动创建/更新 Release PR，自动推算版本号并同步更新 `CHANGELOG.md` 与 `build.sh`。
+3. 合并该 Release PR 后，将自动打上 `vX.Y.Z` 标签、在 `macos-15` 编译 Universal 2 应用、校验并打包 `CeBattery-macOS-Universal.dmg` / `CeBattery-macOS-Universal.zip` / `SHA256SUMS.txt` 并上传到 GitHub Release。
+
 ## 📁 目录结构
 
 ```text

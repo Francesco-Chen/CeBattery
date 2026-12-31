@@ -117,6 +117,14 @@ Crop any square artwork into a 1024×1024 macOS Squircle icon with drop shadow u
 swift scripts/crop_apple_icon.swift <input-image-path> <output-png-path>
 ```
 
+## 🔄 Automated Releases
+
+This repository uses [Release Please](https://github.com/googleapis/release-please-action) for fully automated versioning, changelog generation, and GitHub Releases:
+
+1. Push commits to `main` using [Conventional Commits](https://www.conventionalcommits.org/) (e.g. `feat: ...`, `fix: ...`, `perf: ...`).
+2. Release Please automatically opens/updates a Release PR bumping the version and updating `CHANGELOG.md` and `build.sh`.
+3. Merging the Release PR automatically creates the `vX.Y.Z` tag and GitHub Release, compiles the Universal 2 app on `macos-15`, verifies and packages `CeBattery-macOS-Universal.dmg` + `CeBattery-macOS-Universal.zip` + `SHA256SUMS.txt`, and attaches them to the release.
+
 ## 📁 Project Structure
 
 ```text

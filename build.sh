@@ -30,7 +30,7 @@ else
     SDK="$(xcrun --show-sdk-path)"
 fi
 
-RAW_VERSION="${APP_VERSION:-1.0.0}"
+RAW_VERSION="${APP_VERSION:-1.0.2}" # x-release-please-version
 BUNDLE_VERSION="${RAW_VERSION#v}"
 
 echo "🔨 Using SDK: $SDK"

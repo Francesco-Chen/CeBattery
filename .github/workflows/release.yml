@@ -104,17 +104,17 @@ jobs:
               build/SHA256SUMS.txt \
               --clobber
           else
-            cat << 'NOTES_EOF' > build/release_notes.md
-### Download
-- **Universal 2 (Apple Silicon + Intel, macOS 14.0+)**: `CeBattery-macOS-Universal.zip`
-- **Checksum**: `SHA256SUMS.txt`
-
-### Gatekeeper Note
-If macOS blocks launching an unsigned app after unzipping, run:
-```bash
-xattr -cr /Applications/CeBattery.app
-```
-NOTES_EOF
+            printf '%s\n' \
+              '### Download' \
+              '- **Universal 2 (Apple Silicon + Intel, macOS 14.0+)**: `CeBattery-macOS-Universal.zip`' \
+              '- **Checksum**: `SHA256SUMS.txt`' \
+              '' \
+              '### Gatekeeper Note' \
+              'If macOS blocks launching an unsigned app after unzipping, run:' \
+              '```bash' \
+              'xattr -cr /Applications/CeBattery.app' \
+              '```' \
+              > build/release_notes.md
             gh release create "$TAG_NAME" \
               build/CeBattery-macOS-Universal.zip \
               build/SHA256SUMS.txt \

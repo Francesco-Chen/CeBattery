@@ -1,0 +1,94 @@
+<p align="center">
+  <img src="Resources/AppIcon.png" width="128" height="128" alt="CeBattery icon">
+</p>
+
+<h1 align="center">CeBattery (测灵石)</h1>
+
+<p align="center">
+  A native frosted-glass macOS app for monitoring real battery SOH, power wattage, temperature, and display specs on Apple Silicon & Intel Macs.
+</p>
+
+<p align="center">
+  <strong>English</strong> | <a href="README_ZH.md">简体中文</a>
+</p>
+
+---
+
+## ✨ Features
+
+- **True Physical Battery Health (SOH)**: Uses the standard physical formula `SOH = (Full Charge Capacity / Design Capacity) × 100%` and shows the exact ratio right below the gauge (e.g. `SOH: 3721 / 5103 mAh`).
+- **Real-Time Power (W) & Adapter Detection**: Calculates live charge/discharge wattage from voltage and signed amperage (handles IOKit 64-bit two's complement values) and displays the rated wattage of the connected adapter.
+- **Battery Temperature (°C)**: Reads `Temperature` (0.1 K) and `VirtualTemperature` (0.01 °C) from `AppleSmartBattery` and converts accurately to Celsius.
+- **Apple Silicon & Intel Universal Support**: Dynamically detects Mac model and CPU via `sysctl`, reads accurate state-of-charge percentage via `IOKit.ps`, and avoids locale grouping-separator bugs (e.g. `.` thousands separators in European locales).
+- **Display Specifications**: Lists every connected display with its localized name, logical viewport size, Retina scale factor, and physical pixel resolution.
+- **Bilingual UI (English / 简体中文)**: Automatically follows the macOS system language (`CeBattery` in English, `测灵石` in Chinese), with a one-click **`EN` / `中文`** switcher in the header that updates the UI, window title, and menu bar live (persisted via `UserDefaults`).
+- **Native Frosted-Glass UI**: Built with SwiftUI + AppKit (`NSVisualEffectView`), resizable window, and full macOS menu bar with `⌘Q` (Quit), `⌘W` (Close), `⌘M` (Minimize), and `⌘H` (Hide).
+- **Universal 2 Binary**: Compiles for both `arm64` and `x86_64` targeting **macOS 14.0+** (compatible with macOS 15.0 Sequoia and newer).
+
+## 🛠️ Requirements
+
+- macOS 14.0 or later
+- Xcode Command Line Tools (`xcode-select --install`)
+
+## 🚀 Build & Run
+
+```bash
+git clone https://github.com/Francesco-Chen/CeBattery.git
+cd CeBattery
+chmod +x build.sh
+./build.sh
+open build/CeBattery.app
+```
+
+To build against a specific macOS SDK:
+
+```bash
+MACOSX_SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk ./build.sh
+```
+
+> **Gatekeeper Tip**: If macOS blocks the app after transferring it to another Mac, remove the quarantine attribute with:
+> ```bash
+> xattr -cr /Applications/CeBattery.app
+> ```
+
+## 🎨 Glass Appearance Config
+
+Both the repo root and `CeBattery.app/Contents/Resources/` include `glass_config.json`:
+
+```json
+{
+  "bgTint": 0.0,
+  "cardOpacity": 0.3,
+  "borderOpacity": 0.4
+}
+```
+
+## 🧰 Helper Script: Apple HIG Icon Cropper
+
+Crop any square artwork into a 1024×1024 macOS Squircle icon with drop shadow using `scripts/crop_apple_icon.swift`:
+
+```bash
+swift scripts/crop_apple_icon.swift <input-image-path> <output-png-path>
+```
+
+## 📁 Project Structure
+
+```text
+CeBattery/
+├── Sources/
+│   └── main.swift              # SwiftUI + AppKit source code (EN/ZH)
+├── Resources/
+│   ├── AppIcon.icns            # macOS icon bundle
+│   └── AppIcon.png             # High-resolution icon
+├── scripts/
+│   └── crop_apple_icon.swift   # Apple HIG squircle icon generator
+├── glass_config.json           # Frosted-glass opacity config
+├── build.sh                    # Universal 2 build & bundle script
+├── LICENSE                     # MIT License
+├── README.md                   # English README
+└── README_ZH.md                # Simplified Chinese README
+```
+
+## 📄 License
+
+Released under the [MIT License](LICENSE).

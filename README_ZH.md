@@ -73,9 +73,10 @@ chmod +x build.sh
 open build/CeBattery.app
 ```
 
-如需同时生成压缩 `.dmg` 安装包（`build/CeBattery-macOS-Universal.dmg`）：
+如需同时生成带拖拽引导界面的 `.dmg` 安装包（`build/CeBattery-macOS-Universal.dmg`）：
 
 ```bash
+pip install dmgbuild   # 可选：启用自定义视网膜背景与拖拽引导布局
 ./build.sh --dmg
 ```
 
@@ -135,7 +136,9 @@ CeBattery/
 │   ├── AppIcon.icns            # macOS 应用图标集
 │   └── AppIcon.png             # 高清应用图标
 ├── scripts/
-│   ├── create_dmg.sh           # 原生 hdiutil DMG 打包脚本
+│   ├── create_dmg.sh           # 美化版 DMG 打包脚本（dmgbuild + hdiutil 兜底）
+│   ├── dmg_settings.py         # dmgbuild 窗口布局与视网膜背景配置
+│   ├── generate_dmg_bg.swift   # CoreGraphics 拖拽引导背景图生成脚本
 │   └── crop_apple_icon.swift   # Apple HIG 圆角阴影图标裁剪脚本
 ├── glass_config.json           # 磨砂玻璃外观配置
 ├── build.sh                    # Universal 2 构建与打包脚本

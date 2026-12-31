@@ -73,9 +73,10 @@ chmod +x build.sh
 open build/CeBattery.app
 ```
 
-To also package a compressed `.dmg` installer (`build/CeBattery-macOS-Universal.dmg`):
+To also package a styled Retina `.dmg` installer (`build/CeBattery-macOS-Universal.dmg`):
 
 ```bash
+pip install dmgbuild   # optional: enables custom drag-and-drop background & icon layout
 ./build.sh --dmg
 ```
 
@@ -135,7 +136,9 @@ CeBattery/
 │   ├── AppIcon.icns            # macOS icon bundle
 │   └── AppIcon.png             # High-resolution icon
 ├── scripts/
-│   ├── create_dmg.sh           # Native hdiutil DMG packager
+│   ├── create_dmg.sh           # Styled DMG packager (dmgbuild + hdiutil fallback)
+│   ├── dmg_settings.py         # dmgbuild window layout & Retina background config
+│   ├── generate_dmg_bg.swift   # CoreGraphics DMG drag-and-drop background generator
 │   └── crop_apple_icon.swift   # Apple HIG squircle icon generator
 ├── glass_config.json           # Frosted-glass opacity config
 ├── build.sh                    # Universal 2 build & bundle script

@@ -90,7 +90,14 @@ jobs:
           build/CeBattery.app/Contents/MacOS/CeBattery --screenshot docs/screenshot-zh.png --lang zh
           ls -lh docs/screenshot-en.png docs/screenshot-zh.png
 
+      - name: Install dmgbuild
+        run: |
+          python3 -m venv /tmp/dmg-venv
+          /tmp/dmg-venv/bin/pip install --quiet dmgbuild
+
       - name: Package release archive & checksum
+        env:
+          DMGBUILD: /tmp/dmg-venv/bin/dmgbuild
         run: |
           chmod +x scripts/create_dmg.sh
           ./scripts/create_dmg.sh build/CeBattery.app build/CeBattery-macOS-Universal.dmg "CeBattery"
@@ -100,6 +107,17 @@ jobs:
           trap 'hdiutil detach "$MOUNT_POINT" -quiet || true' EXIT
           test -x "$MOUNT_POINT/CeBattery.app/Contents/MacOS/CeBattery"
           test "$(readlink "$MOUNT_POINT/Applications")" = "/Applications"
+          test -s "$MOUNT_POINT/.DS_Store"
+          test -s "$MOUNT_POINT/.VolumeIcon.icns"
+          if test -s "$MOUNT_POINT/.background.tiff"; then
+            ls -lh "$MOUNT_POINT/.background.tiff"
+          elif test -d "$MOUNT_POINT/.background"; then
+            ls -la "$MOUNT_POINT/.background"
+          else
+            echo "Error: DMG background asset missing" >&2
+            exit 1
+          fi
+          ls -la "$MOUNT_POINT"
           hdiutil detach "$MOUNT_POINT"
           trap - EXIT
           ditto -c -k --sequesterRsrc --keepParent build/CeBattery.app build/CeBattery-macOS-Universal.zip

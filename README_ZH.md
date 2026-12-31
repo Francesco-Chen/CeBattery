@@ -12,7 +12,39 @@
   <a href="README.md">English</a> | <strong>简体中文</strong>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Francesco-Chen/CeBattery/actions/workflows/release.yml">
+    <img src="https://github.com/Francesco-Chen/CeBattery/actions/workflows/release.yml/badge.svg" alt="Build & Release">
+  </a>
+  <a href="https://github.com/Francesco-Chen/CeBattery/releases/latest">
+    <img src="https://img.shields.io/github/v/release/Francesco-Chen/CeBattery" alt="Latest Release">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/Francesco-Chen/CeBattery" alt="MIT License">
+  </a>
+</p>
+
 ---
+
+## 📸 界面预览
+
+<p align="center">
+  <img src="docs/screenshot-zh.png" width="680" alt="测灵石 GitHub Actions 自动截图">
+</p>
+
+> *本截图由 [GitHub Actions](https://github.com/Francesco-Chen/CeBattery/actions/workflows/release.yml) 在云端 macOS Runner 上自动编译并截取。云端 Mac Runner 通常没有物理电池，因此容量 / SOH 数值仅反映 CI 环境。*
+
+## ⬇️ 下载
+
+前往 [**Releases**](https://github.com/Francesco-Chen/CeBattery/releases/latest) 下载最新 Universal 2 安装包（支持 Apple Silicon + Intel，macOS 14.0+）：
+
+- `CeBattery-macOS-Universal.zip`
+- `SHA256SUMS.txt`
+
+> **提示**：如解压运行遇到 macOS 安全隔离（Gatekeeper）拦截，请在终端执行：
+> ```bash
+> xattr -cr /Applications/CeBattery.app
+> ```
 
 ## ✨ 功能特性
 
@@ -63,7 +95,14 @@ MACOSX_SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk ./build.sh
 }
 ```
 
-## 🧰 辅助脚本：Apple HIG 圆角图标裁剪
+## 🧰 命令行参数与辅助脚本
+
+支持直接通过命令行生成 `@2x` 视网膜窗口截图（GitHub Actions 自动截图即基于此实现）：
+
+```bash
+build/CeBattery.app/Contents/MacOS/CeBattery --screenshot docs/screenshot-en.png --lang en
+build/CeBattery.app/Contents/MacOS/CeBattery --screenshot docs/screenshot-zh.png --lang zh
+```
 
 使用 `scripts/crop_apple_icon.swift` 可将任意正方形原画裁剪为符合 Apple HIG 规范的 1024×1024 Squircle 圆角阴影图标：
 

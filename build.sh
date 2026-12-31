@@ -10,14 +10,17 @@ CACHE="$BUILD_DIR/cache"
 
 if [[ -n "${MACOSX_SDK:-}" ]]; then
     SDK="$MACOSX_SDK"
-elif [[ -d "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk" ]]; then
+elif [[ "$(xcode-select -p)" == "/Library/Developer/CommandLineTools" && -d "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk" ]]; then
     SDK="/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"
 else
     SDK="$(xcrun --show-sdk-path)"
 fi
 
+RAW_VERSION="${APP_VERSION:-1.0.0}"
+BUNDLE_VERSION="${RAW_VERSION#v}"
+
 echo "🔨 Using SDK: $SDK"
-echo "🔨 Building Universal 2 binary (arm64 + x86_64) for macOS 14.0+..."
+echo "🔨 Building CeBattery $BUNDLE_VERSION Universal 2 binary (arm64 + x86_64) for macOS 14.0+..."
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/zh-Hans.lproj" "$CACHE"
@@ -43,7 +46,7 @@ rm -f "$BUILD_DIR/bin_arm64" "$BUILD_DIR/bin_x86_64"
 chmod +x "$BIN"
 
 # 4. Write Info.plist
-cat << 'EOF' > "$APP/Contents/Info.plist"
+cat << EOF > "$APP/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -72,9 +75,9 @@ cat << 'EOF' > "$APP/Contents/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>${BUNDLE_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>${BUNDLE_VERSION}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

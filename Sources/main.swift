@@ -12,10 +12,13 @@ enum AppLanguage: String {
 final class LanguageManager: ObservableObject {
     static let shared = LanguageManager()
     private static let defaultsKey = "AppLanguage"
+    private var persistChanges = true
     
     @Published var current: AppLanguage {
         didSet {
-            UserDefaults.standard.set(current.rawValue, forKey: Self.defaultsKey)
+            if persistChanges {
+                UserDefaults.standard.set(current.rawValue, forKey: Self.defaultsKey)
+            }
             onChange?(current)
         }
     }
@@ -34,6 +37,12 @@ final class LanguageManager: ObservableObject {
     
     func toggle() {
         current = (current == .zh) ? .en : .zh
+    }
+    
+    func setTemporary(_ lang: AppLanguage) {
+        persistChanges = false
+        current = lang
+        persistChanges = true
     }
 }
 
@@ -216,12 +225,19 @@ class SystemMonitorViewModel: ObservableObject {
     func refreshAll() {
         isRefreshing = true
         self.modelName = detectMacModelAndCPU()
-        fetchBattery()
-        fetchScreens()
+        fetchBattery(sync: false)
+        fetchScreens(sync: false)
         lastUpdated = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             self.isRefreshing = false
         }
+    }
+    
+    func refreshAllSync() {
+        self.modelName = detectMacModelAndCPU()
+        fetchBattery(sync: true)
+        fetchScreens(sync: true)
+        lastUpdated = Date()
     }
     
     private func detectMacModelAndCPU() -> String {
@@ -274,7 +290,7 @@ class SystemMonitorViewModel: ObservableObject {
         return "\(friendlyName) (\(modelId)) · \(cpu)"
     }
     
-    private func fetchBattery() {
+    private func fetchBattery(sync: Bool) {
         // 1. 获取系统官方标准电量百分比 (保证任何机型百分比准确)
         var sysPercent: Int? = nil
         if let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -360,24 +376,30 @@ class SystemMonitorViewModel: ObservableObject {
             adapterW = w
         }
         
-        DispatchQueue.main.async {
-            self.battery = BatteryStats(
-                cycleCount: cycleCount,
-                designCapacity: designCap,
-                rawMaxCapacity: fullChargeCapMah,
-                currentCapacityPercent: chargePct,
-                healthPercent: healthPct,
-                isCharging: isCharging,
-                isExternalConnected: isExtConnected,
-                voltage: voltage,
-                amperage: amperage,
-                temperature: tempC,
-                adapterWatts: adapterW
-            )
+        let stats = BatteryStats(
+            cycleCount: cycleCount,
+            designCapacity: designCap,
+            rawMaxCapacity: fullChargeCapMah,
+            currentCapacityPercent: chargePct,
+            healthPercent: healthPct,
+            isCharging: isCharging,
+            isExternalConnected: isExtConnected,
+            voltage: voltage,
+            amperage: amperage,
+            temperature: tempC,
+            adapterWatts: adapterW
+        )
+        
+        if sync {
+            self.battery = stats
+        } else {
+            DispatchQueue.main.async {
+                self.battery = stats
+            }
         }
     }
     
-    private func fetchScreens() {
+    private func fetchScreens(sync: Bool) {
         var list: [ScreenStats] = []
         for screen in NSScreen.screens {
             let f = screen.frame
@@ -391,17 +413,27 @@ class SystemMonitorViewModel: ObservableObject {
                 pixelHeight: Int(f.height * s)
             ))
         }
-        DispatchQueue.main.async {
+        if sync {
             self.screens = list
+        } else {
+            DispatchQueue.main.async {
+                self.screens = list
+            }
         }
     }
 }
 
 // MARK: - 主界面视图 (使用最新 Material 模糊玻璃 API)
 struct ContentView: View {
-    @StateObject private var vm = SystemMonitorViewModel()
+    @StateObject private var vm: SystemMonitorViewModel
     @ObservedObject private var langManager = LanguageManager.shared
+    let useScrollView: Bool
     let timer = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
+    
+    init(vm: SystemMonitorViewModel = SystemMonitorViewModel(), useScrollView: Bool = true) {
+        _vm = StateObject(wrappedValue: vm)
+        self.useScrollView = useScrollView
+    }
     
     private var t: L10n { L10n(lang: langManager.current) }
     
@@ -475,8 +507,8 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                    .background(Color.white.opacity(0.18), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 1))
                     
                     Button(action: { vm.refreshAll() }) {
                         HStack(spacing: 6) {
@@ -492,230 +524,24 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                    .background(Color.white.opacity(0.18), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 1))
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 18)
                 .padding(.bottom, 16)
                 .fixedSize(horizontal: false, vertical: true)
                 
-                // 主体卡片滚动区
-                ScrollView {
-                    VStack(spacing: 18) {
-                        
-                        // 1. 核心状态双卡片区
-                        HStack(spacing: 16) {
-                            // 左卡片：健康度圆环仪表
-                            VStack(spacing: 12) {
-                                Text(t.batteryHealthTitle)
-                                    .font(.headline)
-                                    .foregroundStyle(.secondary)
-                                
-                                ZStack {
-                                    Circle()
-                                        .stroke(Color.green.opacity(0.16), lineWidth: 13)
-                                        .frame(width: 118, height: 118)
-                                    
-                                    Circle()
-                                        .trim(from: 0, to: min(CGFloat(vm.battery.healthPercent) / 100.0, 1.0))
-                                        .stroke(
-                                            LinearGradient(
-                                                colors: vm.battery.healthPercent >= 80 ? [.green, .mint, .teal] : (vm.battery.healthPercent >= 60 ? [.orange, .yellow] : [.red, .orange]),
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ),
-                                            style: StrokeStyle(lineWidth: 13, lineCap: .round)
-                                        )
-                                        .rotationEffect(.degrees(-90))
-                                        .frame(width: 118, height: 118)
-                                    
-                                    VStack(spacing: 2) {
-                                        Text(verbatim: String(format: "%.1f%%", vm.battery.healthPercent))
-                                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                                            .foregroundStyle(.primary)
-                                        Text(vm.battery.condition(for: langManager.current))
-                                            .font(.subheadline)
-                                            .fontWeight(.semibold)
-                                            .foregroundColor(vm.battery.conditionColor)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.75)
-                                            .padding(.horizontal, 6)
-                                    }
-                                }
-                                
-                                Text(verbatim: "SOH: \(vm.battery.rawMaxCapacity) / \(vm.battery.designCapacity) mAh")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding(.vertical, 20)
-                            .background(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(Color.white.opacity(config.cardOpacity))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
-                            )
-                            
-                            // 右卡片：电量与实时电源状态
-                            VStack(alignment: .leading, spacing: 14) {
-                                HStack {
-                                    Image(systemName: vm.battery.isCharging ? "bolt.batteryblock.fill" : "battery.75percent")
-                                        .font(.system(size: 28))
-                                        .foregroundColor(vm.battery.isCharging ? .yellow : .green)
-                                    
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(t.currentChargeTitle)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                        Text(verbatim: "\(vm.battery.currentCapacityPercent)%")
-                                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                                            .foregroundStyle(.primary)
-                                    }
-                                    
-                                    Spacer()
-                                    
-                                    FrostedBadge(
-                                        text: vm.battery.isCharging ? t.statusCharging : (vm.battery.isExternalConnected ? t.statusPluggedIn : t.statusOnBattery),
-                                        color: vm.battery.isCharging ? .orange : (vm.battery.isExternalConnected ? .blue : .gray)
-                                    )
-                                }
-                                
-                                // 电量进度条
-                                ProgressView(value: Double(vm.battery.currentCapacityPercent), total: 100)
-                                    .tint(vm.battery.isCharging ? .orange : .green)
-                                    .scaleEffect(y: 1.2, anchor: .center)
-                                
-                                Divider().opacity(0.4)
-                                
-                                HStack {
-                                    InfoRow(icon: "arrow.triangle.2.circlepath", title: t.cycleCountTitle, value: t.cycleCountValue(vm.battery.cycleCount))
-                                    Spacer()
-                                    InfoRow(icon: "bolt.fill", title: t.voltageTitle, value: String(format: "%.2f V", vm.battery.voltage))
-                                }
-                                
-                                HStack {
-                                    InfoRow(
-                                        icon: "bolt.badge.clock",
-                                        title: t.powerTitle,
-                                        value: vm.battery.wattageShortFormatted
-                                    )
-                                    Spacer()
-                                    InfoRow(
-                                        icon: "thermometer.medium",
-                                        title: t.temperatureTitle,
-                                        value: vm.battery.temperatureFormatted
-                                    )
-                                }
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding(20)
-                            .background(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(Color.white.opacity(config.cardOpacity))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
-                            )
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        
-                        // 2. 电池容量与电芯参数卡片
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                Image(systemName: "cpu")
-                                    .font(.headline)
-                                    .foregroundStyle(.blue)
-                                Text(t.cellParamsTitle)
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-                            }
-                            
-                            Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 12) {
-                                GridRow {
-                                    Text(t.designCapacityLabel).foregroundStyle(.secondary)
-                                    Text(verbatim: "\(String(vm.battery.designCapacity)) mAh").fontWeight(.semibold)
-                                    Text(t.fullChargeCapacityLabel).foregroundStyle(.secondary)
-                                    Text(verbatim: "\(String(vm.battery.rawMaxCapacity)) mAh").fontWeight(.semibold)
-                                }
-                                GridRow {
-                                    Text(t.batteryConditionLabel).foregroundStyle(.secondary)
-                                    Text(vm.battery.condition(for: langManager.current)).foregroundColor(vm.battery.conditionColor).fontWeight(.semibold)
-                                    Text(t.amperageLabel).foregroundStyle(.secondary)
-                                    Text(verbatim: "\(String(vm.battery.amperage)) mA").fontWeight(.semibold)
-                                }
-                                GridRow {
-                                    Text(t.realTimePowerLabel).foregroundStyle(.secondary)
-                                    Text(verbatim: vm.battery.wattageFormatted(for: langManager.current)).fontWeight(.semibold)
-                                    Text(t.batteryTempLabel).foregroundStyle(.secondary)
-                                    Text(verbatim: vm.battery.temperatureFormatted).fontWeight(.semibold)
-                                }
-                            }
-                            .font(.body)
-                        }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color.white.opacity(config.cardOpacity))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
-                        )
-                        
-                        // 3. 屏幕与显示器规格卡片
-                        VStack(alignment: .leading, spacing: 14) {
-                            HStack {
-                                Image(systemName: "display")
-                                    .font(.headline)
-                                    .foregroundStyle(.indigo)
-                                Text(t.displaySpecsTitle)
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-                            }
-                            
-                            ForEach(vm.screens) { s in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(s.name)
-                                            .font(.body)
-                                            .fontWeight(.semibold)
-                                        Text(verbatim: t.logicalSpec(width: s.logicalWidth, height: s.logicalHeight, scale: s.scaleFactor))
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing, spacing: 3) {
-                                        Text(verbatim: "\(String(s.pixelWidth)) × \(String(s.pixelHeight))")
-                                            .font(.system(.body, design: .monospaced))
-                                            .fontWeight(.bold)
-                                            .foregroundStyle(.indigo)
-                                        Text(t.physicalResolutionLabel)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color.white.opacity(config.cardOpacity))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
-                        )
+                // 主体卡片区（实时窗口支持滚动；离屏截图跳过 NSScrollView 以便 ImageRenderer 完整渲染）
+                if useScrollView {
+                    ScrollView {
+                        cardsSection
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    cardsSection
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 
                 // 底栏状态条 (带磨砂玻璃背景)
                 HStack {
@@ -750,6 +576,227 @@ struct ContentView: View {
         .onReceive(timer) { _ in
             vm.refreshAll()
         }
+    }
+    
+    private var cardsSection: some View {
+        VStack(spacing: 18) {
+            // 1. 核心状态双卡片区
+            HStack(spacing: 16) {
+                // 左卡片：健康度圆环仪表
+                VStack(spacing: 12) {
+                    Text(t.batteryHealthTitle)
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+                    
+                    ZStack {
+                        Circle()
+                            .stroke(Color.green.opacity(0.16), lineWidth: 13)
+                            .frame(width: 118, height: 118)
+                        
+                        Circle()
+                            .trim(from: 0, to: min(CGFloat(vm.battery.healthPercent) / 100.0, 1.0))
+                            .stroke(
+                                LinearGradient(
+                                    colors: vm.battery.healthPercent >= 80 ? [.green, .mint, .teal] : (vm.battery.healthPercent >= 60 ? [.orange, .yellow] : [.red, .orange]),
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                style: StrokeStyle(lineWidth: 13, lineCap: .round)
+                            )
+                            .rotationEffect(.degrees(-90))
+                            .frame(width: 118, height: 118)
+                        
+                        VStack(spacing: 2) {
+                            Text(verbatim: String(format: "%.1f%%", vm.battery.healthPercent))
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .foregroundStyle(.primary)
+                            Text(vm.battery.condition(for: langManager.current))
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                                .foregroundColor(vm.battery.conditionColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .padding(.horizontal, 6)
+                        }
+                    }
+                    
+                    Text(verbatim: "SOH: \(vm.battery.rawMaxCapacity) / \(vm.battery.designCapacity) mAh")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 20)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.white.opacity(config.cardOpacity))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
+                )
+                
+                // 右卡片：电量与实时电源状态
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Image(systemName: vm.battery.isCharging ? "bolt.batteryblock.fill" : "battery.75percent")
+                            .font(.system(size: 28))
+                            .foregroundColor(vm.battery.isCharging ? .yellow : .green)
+                        
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(t.currentChargeTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: "\(vm.battery.currentCapacityPercent)%")
+                                .font(.system(size: 28, weight: .bold, design: .rounded))
+                                .foregroundStyle(.primary)
+                        }
+                        
+                        Spacer()
+                        
+                        FrostedBadge(
+                            text: vm.battery.isCharging ? t.statusCharging : (vm.battery.isExternalConnected ? t.statusPluggedIn : t.statusOnBattery),
+                            color: vm.battery.isCharging ? .orange : (vm.battery.isExternalConnected ? .blue : .gray)
+                        )
+                    }
+                    
+                    // 电量进度条（纯 SwiftUI 渲染，保证实时界面与离屏截图一致）
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(Color.white.opacity(0.16))
+                            Capsule()
+                                .fill(vm.battery.isCharging ? Color.orange : Color.green)
+                                .frame(width: geo.size.width * CGFloat(max(0, min(100, vm.battery.currentCapacityPercent))) / 100.0)
+                        }
+                    }
+                    .frame(height: 7)
+                    
+                    Divider().opacity(0.4)
+                    
+                    HStack {
+                        InfoRow(icon: "arrow.triangle.2.circlepath", title: t.cycleCountTitle, value: t.cycleCountValue(vm.battery.cycleCount))
+                        Spacer()
+                        InfoRow(icon: "bolt.fill", title: t.voltageTitle, value: String(format: "%.2f V", vm.battery.voltage))
+                    }
+                    
+                    HStack {
+                        InfoRow(
+                            icon: "bolt.badge.clock",
+                            title: t.powerTitle,
+                            value: vm.battery.wattageShortFormatted
+                        )
+                        Spacer()
+                        InfoRow(
+                            icon: "thermometer.medium",
+                            title: t.temperatureTitle,
+                            value: vm.battery.temperatureFormatted
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(20)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.white.opacity(config.cardOpacity))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
+                )
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            
+            // 2. 电池容量与电芯参数卡片
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Image(systemName: "cpu")
+                        .font(.headline)
+                        .foregroundStyle(.blue)
+                    Text(t.cellParamsTitle)
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                }
+                
+                Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 12) {
+                    GridRow {
+                        Text(t.designCapacityLabel).foregroundStyle(.secondary)
+                        Text(verbatim: "\(String(vm.battery.designCapacity)) mAh").fontWeight(.semibold)
+                        Text(t.fullChargeCapacityLabel).foregroundStyle(.secondary)
+                        Text(verbatim: "\(String(vm.battery.rawMaxCapacity)) mAh").fontWeight(.semibold)
+                    }
+                    GridRow {
+                        Text(t.batteryConditionLabel).foregroundStyle(.secondary)
+                        Text(vm.battery.condition(for: langManager.current)).foregroundColor(vm.battery.conditionColor).fontWeight(.semibold)
+                        Text(t.amperageLabel).foregroundStyle(.secondary)
+                        Text(verbatim: "\(String(vm.battery.amperage)) mA").fontWeight(.semibold)
+                    }
+                    GridRow {
+                        Text(t.realTimePowerLabel).foregroundStyle(.secondary)
+                        Text(verbatim: vm.battery.wattageFormatted(for: langManager.current)).fontWeight(.semibold)
+                        Text(t.batteryTempLabel).foregroundStyle(.secondary)
+                        Text(verbatim: vm.battery.temperatureFormatted).fontWeight(.semibold)
+                    }
+                }
+                .font(.body)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(config.cardOpacity))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
+            )
+            
+            // 3. 屏幕与显示器规格卡片
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Image(systemName: "display")
+                        .font(.headline)
+                        .foregroundStyle(.indigo)
+                    Text(t.displaySpecsTitle)
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                }
+                
+                ForEach(vm.screens) { s in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(s.name)
+                                .font(.body)
+                                .fontWeight(.semibold)
+                            Text(verbatim: t.logicalSpec(width: s.logicalWidth, height: s.logicalHeight, scale: s.scaleFactor))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(verbatim: "\(String(s.pixelWidth)) × \(String(s.pixelHeight))")
+                                .font(.system(.body, design: .monospaced))
+                                .fontWeight(.bold)
+                                .foregroundStyle(.indigo)
+                            Text(t.physicalResolutionLabel)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(config.cardOpacity))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(config.borderOpacity), lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 18)
     }
 }
 
@@ -945,6 +992,130 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return true
     }
+}
+
+// MARK: - CI / CLI 截图渲染视图
+struct ScreenshotWindowView: View {
+    let vm: SystemMonitorViewModel
+    
+    var body: some View {
+        ZStack {
+            // 柔和紫色渐变背景，凸显毛玻璃透光效果
+            LinearGradient(
+                colors: [
+                    Color(red: 0.24, green: 0.14, blue: 0.42),
+                    Color(red: 0.15, green: 0.18, blue: 0.36),
+                    Color(red: 0.28, green: 0.16, blue: 0.44)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .overlay(
+                RadialGradient(
+                    colors: [Color.purple.opacity(0.42), .clear],
+                    center: .topTrailing,
+                    startRadius: 40,
+                    endRadius: 520
+                )
+            )
+            .overlay(
+                RadialGradient(
+                    colors: [Color.indigo.opacity(0.38), .clear],
+                    center: .bottomLeading,
+                    startRadius: 40,
+                    endRadius: 480
+                )
+            )
+            
+            ZStack(alignment: .topLeading) {
+                ContentView(vm: vm, useScrollView: false)
+                    .frame(width: 720, height: 710)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.18, green: 0.17, blue: 0.24).opacity(0.76),
+                                Color(red: 0.14, green: 0.15, blue: 0.22).opacity(0.80)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                
+                // macOS 窗口红黄绿控制点
+                HStack(spacing: 8) {
+                    Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34)).frame(width: 12, height: 12)
+                    Circle().fill(Color(red: 1.0, green: 0.74, blue: 0.18)).frame(width: 12, height: 12)
+                    Circle().fill(Color(red: 0.15, green: 0.79, blue: 0.25)).frame(width: 12, height: 12)
+                }
+                .padding(.leading, 18)
+                .padding(.top, 16)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.white.opacity(0.24), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.45), radius: 28, x: 0, y: 16)
+            .padding(36)
+        }
+        .frame(width: 792, height: 782)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+@MainActor
+func renderScreenshot(outputPath: String, lang: AppLanguage?) -> Bool {
+    if let lang = lang {
+        LanguageManager.shared.setTemporary(lang)
+    }
+    let vm = SystemMonitorViewModel()
+    vm.refreshAllSync()
+    
+    let view = ScreenshotWindowView(vm: vm)
+    let renderer = ImageRenderer(content: view)
+    renderer.scale = 2.0
+    renderer.proposedSize = ProposedViewSize(width: 792, height: 782)
+    
+    guard let cgImage = renderer.cgImage else {
+        fputs("Error: ImageRenderer failed to produce CGImage\n", stderr)
+        return false
+    }
+    let rep = NSBitmapImageRep(cgImage: cgImage)
+    guard let pngData = rep.representation(using: .png, properties: [:]) else {
+        fputs("Error: Failed to encode PNG data\n", stderr)
+        return false
+    }
+    
+    let outURL = URL(fileURLWithPath: outputPath)
+    do {
+        try FileManager.default.createDirectory(at: outURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try pngData.write(to: outURL)
+        print("Screenshot saved: \(outputPath)")
+        return true
+    } catch {
+        fputs("Error: Failed to write screenshot to \(outputPath): \(error)\n", stderr)
+        return false
+    }
+}
+
+// MARK: - CLI 入口（支持 --screenshot <output.png> [--lang en|zh]）
+let args = CommandLine.arguments
+if let idx = args.firstIndex(of: "--screenshot") {
+    guard idx + 1 < args.count else {
+        fputs("Usage: CeBattery --screenshot <output.png> [--lang en|zh]\n", stderr)
+        exit(1)
+    }
+    let outputPath = args[idx + 1]
+    var lang: AppLanguage? = nil
+    if let langIdx = args.firstIndex(of: "--lang"), langIdx + 1 < args.count {
+        lang = AppLanguage(rawValue: args[langIdx + 1].lowercased())
+    }
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let ok = MainActor.assumeIsolated {
+        renderScreenshot(outputPath: outputPath, lang: lang)
+    }
+    exit(ok ? 0 : 1)
 }
 
 let app = NSApplication.shared

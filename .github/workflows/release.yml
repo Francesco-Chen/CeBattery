@@ -1,0 +1,124 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag name (e.g. v1.0.0) to publish a GitHub Release'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Universal 2 & Screenshot
+    runs-on: macos-15
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+            VERSION="${TAG#v}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+            VERSION="${TAG#v}"
+          else
+            TAG=""
+            VERSION="1.0.0"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build Universal 2 app bundle
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          chmod +x build.sh
+          ./build.sh
+          file build/CeBattery.app/Contents/MacOS/CeBattery
+          otool -l build/CeBattery.app/Contents/MacOS/CeBattery | grep -A 4 LC_BUILD_VERSION
+
+      - name: Capture live screenshots (EN / ZH)
+        run: |
+          mkdir -p docs
+          build/CeBattery.app/Contents/MacOS/CeBattery --screenshot docs/screenshot-en.png --lang en
+          build/CeBattery.app/Contents/MacOS/CeBattery --screenshot docs/screenshot-zh.png --lang zh
+          ls -lh docs/screenshot-en.png docs/screenshot-zh.png
+
+      - name: Package release archive & checksum
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/CeBattery.app build/CeBattery-macOS-Universal.zip
+          (cd build && shasum -a 256 CeBattery-macOS-Universal.zip > SHA256SUMS.txt)
+          cat build/SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CeBattery-macOS-Universal
+          path: |
+            build/CeBattery-macOS-Universal.zip
+            build/SHA256SUMS.txt
+            docs/screenshot-en.png
+            docs/screenshot-zh.png
+
+      - name: Commit updated screenshots to main
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshot-en.png docs/screenshot-zh.png
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ci): update GitHub Actions screenshots [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "Screenshots unchanged; skipping commit."
+          fi
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" \
+              build/CeBattery-macOS-Universal.zip \
+              build/SHA256SUMS.txt \
+              --clobber
+          else
+            cat << 'NOTES_EOF' > build/release_notes.md
+### Download
+- **Universal 2 (Apple Silicon + Intel, macOS 14.0+)**: `CeBattery-macOS-Universal.zip`
+- **Checksum**: `SHA256SUMS.txt`
+
+### Gatekeeper Note
+If macOS blocks launching an unsigned app after unzipping, run:
+```bash
+xattr -cr /Applications/CeBattery.app
+```
+NOTES_EOF
+            gh release create "$TAG_NAME" \
+              build/CeBattery-macOS-Universal.zip \
+              build/SHA256SUMS.txt \
+              --title "CeBattery (测灵石) $TAG_NAME" \
+              --notes-file build/release_notes.md \
+              --generate-notes
+          fi

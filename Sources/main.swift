@@ -492,9 +492,11 @@ struct ContentView: View {
                             .font(.title2)
                             .fontWeight(.bold)
                             .foregroundStyle(.primary)
+                            .lineLimit(1)
                         Text(vm.modelName)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     
                     Spacer()
@@ -503,6 +505,7 @@ struct ContentView: View {
                         Text(t.languageToggleLabel)
                             .font(.callout)
                             .fontWeight(.medium)
+                            .lineLimit(1)
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
@@ -519,6 +522,7 @@ struct ContentView: View {
                             Text(t.refresh)
                                 .font(.callout)
                                 .fontWeight(.medium)
+                                .lineLimit(1)
                         }
                     }
                     .buttonStyle(.plain)
@@ -530,7 +534,6 @@ struct ContentView: View {
                 .padding(.horizontal, 22)
                 .padding(.top, 18)
                 .padding(.bottom, 16)
-                .fixedSize(horizontal: false, vertical: true)
                 
                 // 主体卡片区（实时窗口支持滚动；离屏截图跳过 NSScrollView 以便 ImageRenderer 完整渲染）
                 if useScrollView {
@@ -552,16 +555,17 @@ struct ContentView: View {
                         Text(t.liveMonitoring)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     Spacer()
                     Text(t.updatedAt(vm.lastUpdated.formatted(date: .omitted, time: .standard)))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 11)
                 .padding(.bottom, 13)
-                .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
                 .background(Color.black.opacity(0.18))
                 .overlay(
@@ -887,6 +891,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let hostingView = NSHostingView(rootView: ContentView())
         hostingView.safeAreaRegions = []
+        hostingView.sizingOptions = []
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         visualEffect.addSubview(hostingView)
         NSLayoutConstraint.activate([
